@@ -54,6 +54,25 @@
   .pill.ok { background:#dcfce7; color:#166534; } .pill.ko { background:#fee2e2; color:#991b1b; }
   dialog { border:0; border-radius:14px; padding:16px; width:min(92vw,360px); }
   dialog::backdrop { background:rgba(15,23,42,.5); }
+  #big { position:fixed; inset:0; z-index:50; background:#05070d; color:#fff; display:flex; flex-direction:column; padding:2vh 3vw; font-variant-numeric:tabular-nums; transition:background .25s; }
+  #big[hidden] { display:none; }
+  #big.lap { background:#065f46; } #big.best { background:#5b21b6; } #big.done { background:#1e3a8a; }
+  #bigTop { padding-right:56px; display:flex; justify-content:space-between; align-items:baseline; gap:2vw; font-size:clamp(22px,5vh,64px); font-weight:800; }
+  #bigMode { font-size:.5em; color:#94a3b8; font-weight:600; }
+  #bigOff { background:#dc2626; text-align:center; font-weight:800; font-size:clamp(18px,4vh,48px); border-radius:12px; padding:.3em; margin-top:1vh; }
+  #bigMain { flex:1; display:grid; grid-template-columns:1fr; gap:3vw; align-items:center; min-height:0; }
+  @media (min-aspect-ratio:4/3) { #bigMain { grid-template-columns:3fr 1fr; } }
+  #bigLabel { font-size:clamp(20px,5vh,64px); color:#facc15; font-weight:800; text-transform:uppercase; }
+  #bigTime { font-size:clamp(80px,min(30vh,19vw),420px); font-weight:900; line-height:1; letter-spacing:-.02em; color:#facc15; }
+  #bigSub { display:grid; grid-template-columns:repeat(3,1fr); gap:2vw; margin-top:2vh; }
+  #bigSub span { display:block; font-size:clamp(14px,2.6vh,32px); color:#94a3b8; text-transform:uppercase; font-weight:700; }
+  #bigSub b { font-size:clamp(28px,8vh,110px); font-weight:800; }
+  #bigList { list-style:none; margin:0; padding:0; font-size:clamp(20px,5vh,64px); font-weight:700; align-self:stretch; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
+  #bigList li { display:flex; justify-content:space-between; gap:1em; padding:.15em 0; border-bottom:1px solid #1f2937; }
+  #bigList li span { color:#64748b; }
+  #bigList li.b { color:#c4b5fd; }
+  #bigHint { position:fixed; bottom:8px; right:12px; font-size:12px; color:#475569; }
+  #bigExit { position:fixed; top:10px; right:10px; background:#1f2937; color:#94a3b8; padding:8px 12px; min-height:0; opacity:.6; }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -71,7 +90,7 @@
       <div class="row">
         <button id="hostBtn">📡 Trasmetti da questo dispositivo</button>
       </div>
-      <p class="small" style="margin:8px 0">Usalo sul telefono collegato alla fotocellula. Gli altri dispositivi si collegano con il codice e possono vedere e comandare tutto.</p>
+      <p class="small" style="margin:8px 0">Usalo sul telefono collegato alla fotocellula. Il codice resta sempre lo stesso, quindi anche il link dello schermo non cambia.</p>
       <div class="row">
         <input type="text" id="codeIn" placeholder="Codice (es. K7P2QX)" autocapitalize="characters" style="text-transform:uppercase">
         <button id="joinBtn" class="sec" style="flex:0 0 auto">Collegati</button>
@@ -83,8 +102,10 @@
         <span style="flex:0 0 auto"><span id="shareConn" class="pill">…</span></span>
       </div>
       <p class="small" id="shareInfo" style="margin:8px 0"></p>
+      <p class="small" id="shareRx" style="margin:0 0 8px"></p>
       <div class="row">
-        <button id="copyLink" class="sec">🔗 Copia link</button>
+        <button id="bigBtn">🖥 Schermo grande</button>
+        <button id="copyLink" class="sec">🔗 Copia link per lo schermo</button>
         <button id="leaveBtn" class="sec">Esci dalla condivisione</button>
       </div>
     </div>
@@ -180,6 +201,28 @@
   </section>
 </main>
 
+<div id="big" hidden>
+  <div id="bigTop">
+    <span id="bigAth"></span>
+    <span id="bigMode"></span>
+  </div>
+  <div id="bigOff" hidden>FOTOCELLULA SPENTA</div>
+  <div id="bigMain">
+    <div id="bigLeft">
+      <div id="bigLabel"></div>
+      <div id="bigTime">–</div>
+      <div id="bigSub">
+        <div><span>In corso</span><b id="bigRun">–</b></div>
+        <div><span>Migliore</span><b id="bigBest">–</b></div>
+        <div><span>Media</span><b id="bigAvg">–</b></div>
+      </div>
+    </div>
+    <ol id="bigList"></ol>
+  </div>
+  <button id="bigExit" title="Esci">✕</button>
+  <div id="bigHint">Doppio clic per lo schermo intero</div>
+</div>
+
 <dialog id="dlg">
   <form method="dialog">
     <p id="dlgText" style="margin-top:0"></p>
@@ -200,7 +243,7 @@ const SERVICES = [
 ];
 const RELAY = 'https://ntfy.sh/';      // servizio gratuito per la condivisione live
 const TOPIC_PREFIX = 'cronofoto_';
-const MAX_MSG = 3800;                   // limite dimensione messaggio (byte)
+const MAX_MSG = 3000;                   // limite dimensione messaggio (byte): oltre 4 KB ntfy lo trasforma in allegato
 
 const $ = id => document.getElementById(id);
 const store = {
@@ -227,7 +270,7 @@ const S = {
   gates: [],          // solo sul dispositivo con il Bluetooth
   remoteGates: []     // elenco fotocellule ricevuto dal dispositivo che trasmette
 };
-const share = { role: 'local', code: '', es: null, connected: false, timer: null };
+const share = { role: 'local', code: '', es: null, connected: false, timer: null, rx: 0, lastRx: 0 };
 
 // ===================== Utilità =====================
 function fmt(ms) {
@@ -463,7 +506,8 @@ function snapshot() {
     gates: S.gates.map(g => ({ gate: g.gate, name: g.name, connected: g.connected })),
     history: S.history.slice(0, 40)
   };
-  while (JSON.stringify(s).length > MAX_MSG && s.history.length) s.history.pop();
+  const bytes = o => new TextEncoder().encode(JSON.stringify(o)).length;
+  while (bytes(s) > MAX_MSG && s.history.length) s.history.pop();
   return s;
 }
 
@@ -514,8 +558,15 @@ function startShare(role, code) {
   es.onopen = () => { setConn(true); if (role === 'remote') send({ type: 'hello' }); else broadcast(); };
   es.onerror = () => setConn(false, 'riconnessione…');
   es.onmessage = ev => {
-    try { const d = JSON.parse(ev.data); if (d.event === 'message' && d.message) receive(JSON.parse(d.message)); } catch {}
+    try {
+      const d = JSON.parse(ev.data);
+      if (d.event !== 'message') return;
+      share.rx++; share.lastRx = Date.now(); renderRx();
+      if (d.attachment) { log('Condivisione: messaggio troppo grande, ignorato'); return; }
+      receive(JSON.parse(d.message));
+    } catch (e) { log('Condivisione: messaggio non leggibile'); }
   };
+  share.rx = 0; renderRx();
   renderShare(); renderAll();
 }
 
@@ -525,6 +576,11 @@ function stopShare(silent) {
   if (!silent) { store.set('share', null); renderShare(); renderAll(); }
 }
 
+function renderRx() {
+  $('shareRx').textContent = share.rx
+    ? `messaggi ricevuti: ${share.rx} · ultimo alle ${new Date(share.lastRx).toLocaleTimeString('it-IT')}`
+    : (share.role === 'remote' ? 'in attesa del telefono… (sul telefono deve essere attivo "Trasmetti")' : '');
+}
 function setConn(ok, why) {
   share.connected = ok;
   const el = $('shareConn');
@@ -538,7 +594,15 @@ function newCode() {
   return [...r].map(x => A[x % A.length]).join('');
 }
 
-$('hostBtn').onclick = () => { keepAwake(); startShare('host', newCode()); };
+// Il codice resta sempre lo stesso: così il link dello schermo non cambia mai.
+// Se scrivi un codice nella casella prima di toccare "Trasmetti", diventa il tuo codice fisso.
+$('hostBtn').onclick = () => {
+  keepAwake();
+  const typed = $('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const code = typed.length >= 4 ? typed : (store.get('hostCode', '') || newCode());
+  store.set('hostCode', code);
+  startShare('host', code);
+};
 $('joinBtn').onclick = () => {
   const c = $('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (c.length < 4) { $('codeIn').focus(); return; }
@@ -547,10 +611,10 @@ $('joinBtn').onclick = () => {
 $('codeIn').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
 $('leaveBtn').onclick = () => stopShare(false);
 $('copyLink').onclick = async () => {
-  const url = location.origin + location.pathname + '?c=' + share.code;
+  const url = location.origin + location.pathname + '?c=' + share.code + '&schermo=1';
   try { await navigator.clipboard.writeText(url); $('copyLink').textContent = '✔ Link copiato'; }
   catch { await ask('Apri questo link sull\'altro dispositivo:\n' + url); }
-  setTimeout(() => $('copyLink').textContent = '🔗 Copia link', 2000);
+  setTimeout(() => $('copyLink').textContent = '🔗 Copia link per lo schermo', 2000);
 };
 
 function renderShare() {
@@ -663,7 +727,68 @@ function renderHistory() {
   }).join('');
 }
 
+// ===================== Schermo grande =====================
+const big = { on: false, flashT: null, lastKey: '' };
+function openBig() {
+  big.on = true; $('big').hidden = false;
+  document.documentElement.requestFullscreen?.()?.catch?.(() => {});
+  keepAwake(); renderBig();
+}
+function closeBig() {
+  big.on = false; $('big').hidden = true;
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
+}
+$('bigBtn').onclick = openBig;
+$('bigExit').onclick = closeBig;
+$('big').ondblclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.catch?.(() => {}); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && big.on && !document.fullscreenElement) closeBig(); });
+
+function flashBig(cls) {
+  const el = $('big');
+  el.classList.remove('lap', 'best', 'done'); el.classList.add(cls);
+  clearTimeout(big.flashT); big.flashT = setTimeout(() => el.classList.remove(cls), 1800);
+}
+
+function renderBig() {
+  if (!big.on) return;
+  $('bigAth').textContent = S.athlete;
+  $('bigMode').textContent = MODE_NAME[S.mode];
+  $('bigOff').hidden = S.armed;
+  let label = '', main = '–', best = null, avg = null, list = [];
+  if (S.mode === 'laps' && (S.running || S.marks.length)) {
+    const laps = lapTimes();
+    if (laps.length) {
+      best = Math.min(...laps); avg = laps.reduce((a, b) => a + b, 0) / laps.length;
+      main = fmt(laps[laps.length - 1]);
+      label = `Giro ${laps.length}` + (laps[laps.length - 1] === best && laps.length > 1 ? ' · migliore!' : '');
+      list = laps.map((l, i) => ({ n: i + 1, t: l, b: l === best })).reverse().slice(1, 8);
+    } else { label = 'Partito'; main = '0.00'; }
+    const key = 'L' + laps.length + S.startT;
+    if (key !== big.lastKey) { if (laps.length) flashBig(laps[laps.length - 1] === best && laps.length > 1 ? 'best' : 'lap'); big.lastKey = key; }
+  } else {
+    const done = S.history.filter(r => r.mode !== 'laps' && r.athlete === S.athlete);
+    if (S.running) { label = 'In corsa'; main = '…'; }
+    else if (S.history.length) {
+      const r = S.history[0];
+      label = r.mode === 'laps' ? `${r.athlete} · ${r.laps.length} giri` : 'Ultimo tempo';
+      main = fmt(r.mode === 'laps' ? Math.min(...r.laps) : r.total);
+      if (r.mode === 'laps') label += ' · migliore';
+    } else label = 'Pronto';
+    if (done.length) { best = Math.min(...done.map(r => r.total)); avg = done.reduce((a, r) => a + r.total, 0) / done.length; }
+    list = done.slice(S.running ? 0 : 1, 8).map((r, i) => ({ n: done.length - i - (S.running ? 0 : 1), t: r.total, b: r.total === best }));
+    const key = 'H' + S.history.length + (S.history[0]?.date || '');
+    if (key !== big.lastKey) { if (big.lastKey && S.history.length) flashBig('done'); big.lastKey = key; }
+  }
+  $('bigLabel').textContent = label;
+  $('bigTime').textContent = main;
+  $('bigBest').textContent = fmt(best);
+  $('bigAvg').textContent = fmt(avg);
+  $('bigList').innerHTML = list.map(x => `<li class="${x.b ? 'b' : ''}"><span>${x.n}</span>${fmt(x.t)}</li>`).join('');
+  if (!S.running) $('bigRun').textContent = '–';
+}
+
 function renderAll() {
+  renderBig();
   renderControls(); renderAthletes(); renderLaps(); renderHistory(); renderGates(); renderShare();
   if (S.running) tick();
   else if (S.history.length && !S.marks.length) $('clock').textContent = fmt(S.history[0].total);
@@ -677,16 +802,19 @@ function tick() {
     if (!S.running) { ticking = false; return; }
     const ref = S.mode === 'laps' && S.marks.length ? S.marks[S.marks.length - 1] : S.startT;
     $('clock').textContent = fmt(Math.max(0, nowMs() - ref));
+    if (big.on) $('bigRun').textContent = fmt(Math.max(0, nowMs() - ref));
     requestAnimationFrame(loop);
   };
   loop();
 }
 
 // ===================== Avvio =====================
+window.__app = { S, run, onPass };   // per prove/diagnostica
 renderAll();
 const urlCode = new URLSearchParams(location.search).get('c');
 const saved = store.get('share', null);
 if (urlCode) startShare('remote', urlCode.toUpperCase());
+if (new URLSearchParams(location.search).get('schermo')) openBig();
 else if (saved && saved.code) startShare(saved.role, saved.code);
 }
 </script>
