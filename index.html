@@ -75,6 +75,8 @@
   #bigExit { position:fixed; top:10px; right:10px; background:#1f2937; color:#94a3b8; padding:8px 12px; min-height:0; opacity:.6; }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>window.mqtt || document.write('<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"><\/script>')</script>
 </head>
 <body>
 <header>
@@ -241,10 +243,11 @@ const SERVICES = [
   { svc: 0xffe0, chr: 0xffe1 },                                                                  // FSdevice
   { svc: '6e400001-b5a3-f393-e0a9-e50e24dcca9e', chr: '6e400003-b5a3-f393-e0a9-e50e24dcca9e' }    // Nordic UART
 ];
-const RELAY = 'https://ntfy.sh/';      // servizio gratuito per la condivisione live
-const TOPIC_PREFIX = 'cronofoto_g98q7_';   // prefisso interno: rende il canale meno indovinabile
+// Condivisione live via MQTT: due server pubblici gratuiti usati in parallelo (se uno non va, c'è l'altro)
+const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+const TOPIC_PREFIX = 'cronofoto/g98q7/';   // prefisso interno: rende il canale meno indovinabile
 const FIXED_CODE = 'AQUILA';                // codice fisso della società
-const MAX_MSG = 3000;                   // limite dimensione messaggio (byte): oltre 4 KB ntfy lo trasforma in allegato
+const MAX_MSG = 30000;                   // limite dimensione messaggio (byte)
 
 const $ = id => document.getElementById(id);
 const store = {
@@ -271,7 +274,7 @@ const S = {
   gates: [],          // solo sul dispositivo con il Bluetooth
   remoteGates: []     // elenco fotocellule ricevuto dal dispositivo che trasmette
 };
-const share = { role: 'local', code: '', es: null, connected: false, timer: null, rx: 0, lastRx: 0 };
+const share = { role: 'local', code: '', clients: [], connected: false, timer: null, rx: 0, lastRx: 0, seq: 0, seen: new Set() };
 
 // ===================== Utilità =====================
 function fmt(ms) {
@@ -498,7 +501,7 @@ function saveResult(total, laps) {
   store.set('history', S.history);
 }
 
-// ===================== Condivisione live (ntfy.sh) =====================
+// ===================== Condivisione live (MQTT) =====================
 function snapshot() {
   const s = {
     mode: S.mode, tol: S.tol, lapLen: S.lapLen, armed: S.armed, running: S.running,
@@ -518,17 +521,25 @@ function broadcast() {
   share.timer = setTimeout(() => send({ type: 'state', s: snapshot() }), 120);
 }
 
-async function send(msg) {
+function send(msg) {
   if (!share.code) return;
-  msg.from = clientId;
-  try {
-    const r = await fetch(RELAY + TOPIC_PREFIX + share.code, { method: 'POST', body: JSON.stringify(msg) });
-    if (!r.ok) { log('Condivisione: errore ' + r.status); setConn(false, r.status === 429 ? 'troppi messaggi, attendi' : 'errore ' + r.status); }
-  } catch (e) { log('Condivisione: invio fallito'); setConn(false, 'offline'); }
+  msg.from = clientId; msg.id = clientId + '-' + (++share.seq);
+  const payload = JSON.stringify(msg);
+  const topic = TOPIC_PREFIX + share.code;
+  let sent = 0;
+  for (const c of share.clients) {
+    if (c.connected) { c.publish(topic, payload, { qos: 0, retain: msg.type === 'state' }); sent++; }
+  }
+  if (!sent) log('Condivisione: nessun server collegato, messaggio non inviato');
 }
 
 function receive(msg) {
   if (!msg || msg.from === clientId) return;
+  if (msg.id) {                                   // lo stesso messaggio arriva da entrambi i server
+    if (share.seen.has(msg.id)) return;
+    share.seen.add(msg.id);
+    if (share.seen.size > 300) share.seen = new Set([...share.seen].slice(-150));
+  }
   if (share.role === 'host') {
     if (msg.type === 'hello') { log('Nuovo dispositivo collegato'); broadcast(); }
     else if (msg.type === 'cmd') { log(`Comando remoto: ${msg.cmd}`); run(msg.cmd, msg.val, msg.t); }
@@ -554,26 +565,43 @@ function startShare(role, code) {
   stopShare(true);
   share.role = role; share.code = code;
   store.set('share', { role, code });
-  const es = new EventSource(RELAY + TOPIC_PREFIX + code + '/sse');
-  share.es = es;
-  es.onopen = () => { setConn(true); if (role === 'remote') send({ type: 'hello' }); else broadcast(); };
-  es.onerror = () => setConn(false, 'riconnessione…');
-  es.onmessage = ev => {
-    try {
-      const d = JSON.parse(ev.data);
-      if (d.event !== 'message') return;
-      share.rx++; share.lastRx = Date.now(); renderRx();
-      if (d.attachment) { log('Condivisione: messaggio troppo grande, ignorato'); return; }
-      receive(JSON.parse(d.message));
-    } catch (e) { log('Condivisione: messaggio non leggibile'); }
-  };
   share.rx = 0; renderRx();
   renderShare(); renderAll();
+  if (!window.mqtt) { setConn(false, 'libreria non caricata: controlla internet'); log('Condivisione: libreria MQTT non caricata'); return; }
+  const topic = TOPIC_PREFIX + code;
+  for (const url of BROKERS) {
+    const name = url.split('/')[2].split(':')[0];
+    let c;
+    try {
+      c = mqtt.connect(url, { clientId: 'cf_' + clientId + '_' + share.clients.length, clean: true, reconnectPeriod: 3000, connectTimeout: 8000, keepalive: 30 });
+    } catch (e) { log(`Condivisione ${name}: ${e.message}`); continue; }
+    share.clients.push(c);
+    c.on('connect', () => {
+      log(`Condivisione: collegato a ${name}`);
+      c.subscribe(topic, { qos: 0 });
+      updateConn();
+      if (role === 'remote') send({ type: 'hello' }); else broadcast();
+    });
+    c.on('message', (t, payload) => {
+      share.rx++; share.lastRx = Date.now(); renderRx();
+      try { receive(JSON.parse(payload.toString())); } catch { log('Condivisione: messaggio non leggibile'); }
+    });
+    c.on('error', e => log(`Condivisione ${name}: ${e.message}`));
+    c.on('close', updateConn);
+    c.on('offline', updateConn);
+  }
+  updateConn();
+}
+
+function updateConn() {
+  const n = share.clients.filter(c => c.connected).length;
+  setConn(n > 0, n ? '' : 'collegamento…');
+  if (n) $('shareConn').textContent = `collegato (${n}/${share.clients.length})`;
 }
 
 function stopShare(silent) {
-  if (share.es) share.es.close();
-  share.es = null; share.role = 'local'; share.code = ''; share.connected = false;
+  for (const c of share.clients) { try { c.end(true); } catch {} }
+  share.clients = []; share.role = 'local'; share.code = ''; share.connected = false;
   if (!silent) { store.set('share', null); renderShare(); renderAll(); }
 }
 
