@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0f172a">
+<title>Cronometro fotocellule</title>
+<style>
+  :root { --bg:#f8fafc; --card:#fff; --ink:#0f172a; --mut:#64748b; --line:#e2e8f0;
+          --acc:#2563eb; --ok:#16a34a; --warn:#dc2626; --best:#7c3aed; }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; font-family:system-ui,-apple-system,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#0f172a; color:#fff; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:8px; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:17px; margin:0; }
+  #roleTag { font-size:12px; padding:4px 8px; border-radius:999px; background:#334155; color:#e2e8f0; }
+  #roleTag.host { background:#16a34a; color:#fff; } #roleTag.remote { background:#2563eb; color:#fff; }
+  main { padding:12px; max-width:1100px; margin:auto; display:grid; gap:12px; }
+  @media (min-width:900px) { main { grid-template-columns:1fr 1fr; align-items:start; } .wide { grid-column:1 / -1; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--mut); margin:0 0 8px; }
+  button { font:inherit; border:0; border-radius:10px; padding:12px 14px; background:var(--acc); color:#fff; font-weight:600; min-height:44px; cursor:pointer; }
+  button.sec { background:#e2e8f0; color:var(--ink); }
+  button.danger { background:var(--warn); }
+  button:disabled { opacity:.4; cursor:default; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .row > * { flex:1 1 auto; }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .seg button { background:#e2e8f0; color:var(--ink); padding:10px 4px; font-size:14px; }
+  .seg button.on { background:var(--acc); color:#fff; }
+  select, input[type=text], input[type=number] { font:inherit; font-size:16px; padding:10px; border:1px solid var(--line); border-radius:10px; width:100%; background:#fff; color:var(--ink); }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .gate { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:10px; background:#f1f5f9; margin-top:6px; font-size:14px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#94a3b8; margin-right:6px; }
+  .dot.on { background:var(--ok); } .dot.flash { background:#f59e0b; }
+  #clock { font-variant-numeric:tabular-nums; font-size:clamp(56px,14vw,120px); font-weight:800; text-align:center; letter-spacing:-1px; margin:4px 0; line-height:1.1; }
+  #status { text-align:center; color:var(--mut); font-size:15px; min-height:20px; }
+  #armBtn { width:100%; font-size:20px; padding:16px; }
+  #armBtn.off { background:var(--warn); } #armBtn.on { background:var(--ok); }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:15px; }
+  th, td { padding:6px 4px; border-bottom:1px solid var(--line); text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  tr.best td { color:var(--best); font-weight:700; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center; margin-bottom:8px; }
+  .stats div { background:#f1f5f9; border-radius:10px; padding:6px; }
+  .stats b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
+  .stats span { font-size:11px; color:var(--mut); text-transform:uppercase; }
+  #log { font-family:ui-monospace,monospace; font-size:12px; max-height:180px; overflow:auto; background:#0f172a; color:#cbd5e1; border-radius:10px; padding:8px; white-space:pre-wrap; }
+  .small { font-size:13px; color:var(--mut); }
+  details summary { cursor:pointer; font-weight:600; }
+  .hist-item { border-bottom:1px solid var(--line); padding:8px 0; font-size:14px; }
+  .hist-item b { font-variant-numeric:tabular-nums; }
+  #codeShow { font-size:22px; letter-spacing:3px; font-variant-numeric:tabular-nums; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#f1f5f9; }
+  .pill.ok { background:#dcfce7; color:#166534; } .pill.ko { background:#fee2e2; color:#991b1b; }
+  dialog { border:0; border-radius:14px; padding:16px; width:min(92vw,360px); }
+  dialog::backdrop { background:rgba(15,23,42,.5); }
+  #big { position:fixed; inset:0; z-index:50; background:#05070d; color:#fff; display:flex; flex-direction:column; padding:2vh 3vw; font-variant-numeric:tabular-nums; transition:background .25s; }
+  #big[hidden] { display:none; }
+  #big.lap { background:#065f46; } #big.best { background:#5b21b6; } #big.done { background:#1e3a8a; }
+  #bigTop { padding-right:56px; display:flex; justify-content:space-between; align-items:baseline; gap:2vw; font-size:clamp(22px,5vh,64px); font-weight:800; }
+  #bigMode { font-size:.5em; color:#94a3b8; font-weight:600; }
+  #bigOff { background:#dc2626; text-align:center; font-weight:800; font-size:clamp(18px,4vh,48px); border-radius:12px; padding:.3em; margin-top:1vh; }
+  #bigMain { flex:1; display:grid; grid-template-columns:1fr; gap:3vw; align-items:center; min-height:0; }
+  @media (min-aspect-ratio:4/3) { #bigMain { grid-template-columns:3fr 1fr; } }
+  #bigLabel { font-size:clamp(20px,5vh,64px); color:#facc15; font-weight:800; text-transform:uppercase; }
+  #bigTime { font-size:clamp(80px,min(30vh,19vw),420px); font-weight:900; line-height:1; letter-spacing:-.02em; color:#facc15; }
+  #bigSub { display:grid; grid-template-columns:repeat(3,1fr); gap:2vw; margin-top:2vh; }
+  #bigSub span { display:block; font-size:clamp(14px,2.6vh,32px); color:#94a3b8; text-transform:uppercase; font-weight:700; }
+  #bigSub b { font-size:clamp(28px,8vh,110px); font-weight:800; }
+  #bigList { list-style:none; margin:0; padding:0; font-size:clamp(20px,5vh,64px); font-weight:700; align-self:stretch; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
+  #bigList li { display:flex; justify-content:space-between; gap:1em; padding:.15em 0; border-bottom:1px solid #1f2937; }
+  #bigList li span { color:#64748b; }
+  #bigList li.b { color:#c4b5fd; }
+  #bigHint { position:fixed; bottom:8px; right:12px; font-size:12px; color:#475569; }
+  #bigExit { position:fixed; top:10px; right:10px; background:#1f2937; color:#94a3b8; padding:8px 12px; min-height:0; opacity:.6; }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>⏱ Cronometro fotocellule</h1>
+  <span id="roleTag">locale</span>
+</header>
+
+<main>
+  <!-- CONDIVISIONE LIVE -->
+  <section class="card wide" id="shareCard">
+    <h2>Condivisione live</h2>
+    <div id="shareIdle" hidden>
+      <div class="row">
+        <button id="hostBtn">📡 Trasmetti da questo dispositivo</button>
+      </div>
+      <p class="small" style="margin:8px 0">Usalo sul telefono collegato alla fotocellula. Il codice resta sempre lo stesso, quindi anche il link dello schermo non cambia.</p>
+      <div class="row">
+        <input type="text" id="codeIn" placeholder="Codice (es. K7P2QX)" autocapitalize="characters" style="text-transform:uppercase">
+        <button id="joinBtn" class="sec" style="flex:0 0 auto">Collegati</button>
+      </div>
+    </div>
+    <div id="shareOn" style="display:none">
+      <div class="row" style="justify-content:space-between">
+        <span style="flex:0 0 auto">Codice <b id="codeShow"></b></span>
+        <span style="flex:0 0 auto"><span id="shareConn" class="pill">…</span></span>
+      </div>
+      <p class="small" id="shareInfo" style="margin:8px 0"></p>
+      <p class="small" id="shareRx" style="margin:0 0 8px"></p>
+      <div class="row">
+        <button id="bigBtn">🖥 Schermo grande</button>
+        <button id="copyLink" class="sec">🔗 Copia link per lo schermo</button>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- CRONOMETRO -->
+  <section class="card">
+    <button id="armBtn" class="on">🟢 Fotocellula ATTIVA</button>
+    <div id="clock">0.00</div>
+    <div id="status">Pronto</div>
+    <div class="row" style="margin-top:10px">
+      <button id="manual1" class="sec">Passaggio manuale</button>
+      <button id="manual2" class="sec" style="display:none">Stop manuale (B)</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="undoBtn" class="sec" disabled>↶ Annulla ultimo</button>
+      <button id="stopBtn" class="danger" disabled>■ Termina</button>
+    </div>
+  </section>
+
+  <!-- GIRI -->
+  <section class="card" id="lapsCard" style="display:none">
+    <h2>Giri</h2>
+    <div class="stats">
+      <div><span>Migliore</span><b id="stBest">–</b></div>
+      <div><span>Media</span><b id="stAvg">–</b></div>
+      <div><span>Giri</span><b id="stN">0</b></div>
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>Tempo</th><th>Δ migliore</th><th>Totale</th><th id="kmhHead">km/h</th></tr></thead>
+      <tbody id="lapsBody"></tbody>
+    </table>
+  </section>
+
+  <!-- MODALITÀ -->
+  <section class="card">
+    <h2>Modalità</h2>
+    <div class="seg" id="modeSeg">
+      <button data-mode="single">1 fotocellula<br><small>start → stop</small></button>
+      <button data-mode="double">2 fotocellule<br><small>start A → stop B</small></button>
+      <button data-mode="laps">Giri<br><small>lap a ogni passaggio</small></button>
+    </div>
+    <div style="margin-top:12px">
+      <div class="row" style="justify-content:space-between">
+        <label for="tol">Tolleranza dopo ogni passaggio valido</label>
+        <b id="tolVal" style="flex:0 0 auto">3,0 s</b>
+      </div>
+      <input type="range" id="tol" min="0.5" max="15" step="0.5" value="3">
+      <p class="small" style="margin:4px 0 0">I segnali entro questo tempo vengono ignorati (mani, braccia, gruppo che passa).</p>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label for="lapLen" style="flex:0 0 auto">Lunghezza giro / tratto (m)</label>
+      <input type="number" id="lapLen" inputmode="decimal" placeholder="es. 200" style="max-width:120px">
+    </div>
+  </section>
+
+  <!-- ATLETA -->
+  <section class="card">
+    <h2>Atleta</h2>
+    <div class="row">
+      <select id="athlete"></select>
+      <button id="addAth" class="sec" style="flex:0 0 auto">+ Nuovo</button>
+    </div>
+  </section>
+
+  <!-- FOTOCELLULE -->
+  <section class="card">
+    <h2>Fotocellule</h2>
+    <div class="row" id="btRow">
+      <button id="connectBtn">+ Collega fotocellula</button>
+      <button id="swapBtn" class="sec" disabled>⇄ Inverti 1/2</button>
+    </div>
+    <div id="gates"></div>
+    <p class="small" id="btWarn" style="display:none;color:var(--warn)">Questo browser non supporta il Bluetooth. Usa Chrome su Android, oppure collegati con il codice a un telefono che trasmette.</p>
+  </section>
+
+  <!-- STORICO -->
+  <section class="card">
+    <h2>Storico</h2>
+    <div id="history" class="small">Nessuna misurazione.</div>
+    <div class="row" style="margin-top:10px">
+      <button id="csvBtn" class="sec">⬇ Esporta CSV</button>
+      <button id="clearBtn" class="sec">🗑 Svuota storico</button>
+    </div>
+  </section>
+
+  <!-- DIAGNOSTICA -->
+  <section class="card wide">
+    <details>
+      <summary>Messaggi grezzi e registro</summary>
+      <div id="log" style="margin-top:8px"></div>
+    </details>
+  </section>
+</main>
+
+<div id="big" hidden>
+  <div id="bigTop">
+    <span id="bigAth"></span>
+    <span id="bigMode"></span>
+  </div>
+  <div id="bigOff" hidden>FOTOCELLULA SPENTA</div>
+  <div id="bigMain">
+    <div id="bigLeft">
+      <div id="bigLabel"></div>
+      <div id="bigTime">–</div>
+      <div id="bigSub">
+        <div><span>In corso</span><b id="bigRun">–</b></div>
+        <div><span>Migliore</span><b id="bigBest">–</b></div>
+        <div><span>Media</span><b id="bigAvg">–</b></div>
+      </div>
+    </div>
+    <ol id="bigList"></ol>
+  </div>
+  <button id="bigExit" title="Esci">✕</button>
+  <div id="bigHint">Doppio clic per lo schermo intero</div>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <p id="dlgText" style="margin-top:0"></p>
+    <input type="text" id="dlgInput" style="display:none;margin-bottom:12px">
+    <div class="row">
+      <button value="cancel" class="sec">Annulla</button>
+      <button value="ok" id="dlgOk">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+{
+// ===================== Configurazione =====================
+const SERVICES = [
+  { svc: 0xffe0, chr: 0xffe1 },                                                                  // FSdevice
+  { svc: '6e400001-b5a3-f393-e0a9-e50e24dcca9e', chr: '6e400003-b5a3-f393-e0a9-e50e24dcca9e' }    // Nordic UART
+];
+const RELAY = 'https://ntfy.sh/';      // servizio gratuito per la condivisione live
+const TOPIC_PREFIX = 'cronofoto_g98q7_';   // prefisso interno: rende il canale meno indovinabile
+const FIXED_CODE = 'AQUILA';                // codice fisso della società
+const MAX_MSG = 3000;                   // limite dimensione messaggio (byte): oltre 4 KB ntfy lo trasforma in allegato
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cf_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('cf_' + k, JSON.stringify(v)); } catch {} }
+};
+const nowMs = () => performance.timeOrigin + performance.now();   // orologio assoluto (ms) ad alta risoluzione
+const clientId = Math.random().toString(36).slice(2, 10);
+
+// ===================== Stato =====================
+const S = {
+  mode: store.get('mode', 'laps'),
+  tol: store.get('tol', 3),
+  lapLen: store.get('lapLen', ''),
+  armed: true,
+  running: false,
+  startT: 0,
+  marks: [],
+  lastAccepted: { 1: -1e15, 2: -1e15 },
+  history: store.get('history', []),
+  athletes: store.get('athletes', ['Atleta 1']),
+  athlete: store.get('athlete', 'Atleta 1'),
+  statusText: 'Pronto',
+  gates: [],          // solo sul dispositivo con il Bluetooth
+  remoteGates: []     // elenco fotocellule ricevuto dal dispositivo che trasmette
+};
+const share = { role: 'local', code: '', es: null, connected: false, timer: null, rx: 0, lastRx: 0 };
+
+// ===================== Utilità =====================
+function fmt(ms) {
+  if (ms == null || isNaN(ms)) return '–';
+  const neg = ms < 0; ms = Math.abs(ms);
+  const cs = Math.floor(ms / 10) % 100, s = Math.floor(ms / 1000) % 60, m = Math.floor(ms / 60000);
+  return (neg ? '-' : '') + (m ? m + ':' + String(s).padStart(2, '0') : s) + '.' + String(cs).padStart(2, '0');
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function kmh(ms, len) {
+  const L = parseFloat(len ?? S.lapLen);
+  return L > 0 && ms > 0 ? (L / (ms / 1000) * 3.6).toFixed(1) : '–';
+}
+function log(msg) {
+  const d = new Date();
+  const t = d.toLocaleTimeString('it-IT', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+  $('log').textContent = `[${t}] ${msg}\n` + $('log').textContent.slice(0, 8000);
+}
+function status(msg) { S.statusText = msg; $('status').textContent = msg; }
+
+let audio;
+function beep(freq = 1200, dur = 90) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(0.25, audio.currentTime);
+    o.start(); o.stop(audio.currentTime + dur / 1000);
+  } catch {}
+  try { navigator.vibrate && navigator.vibrate(dur); } catch {}
+}
+
+// Finestre di dialogo interne (niente alert/prompt del browser)
+function ask(text, withInput = false) {
+  return new Promise(res => {
+    const d = $('dlg');
+    $('dlgText').textContent = text;
+    $('dlgInput').style.display = withInput ? '' : 'none';
+    $('dlgInput').value = '';
+    d.onclose = () => res(d.returnValue === 'ok' ? (withInput ? $('dlgInput').value.trim() : true) : null);
+    d.showModal();
+    if (withInput) setTimeout(() => $('dlgInput').focus(), 50);
+  });
+}
+
+// ===================== Schermo sempre acceso =====================
+let wakeLock = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+// ===================== Comandi (locali o inviati al dispositivo che trasmette) =====================
+// Ogni azione dell'utente passa da qui. Se sei "telecomando", il comando viene inviato al telefono
+// con la fotocellula, che lo esegue e rimanda a tutti lo stato aggiornato.
+function act(cmd, val) {
+  keepAwake();
+  const t = nowMs();
+  if (share.role === 'remote') { send({ type: 'cmd', cmd, val, t }); return; }
+  run(cmd, val, t);
+}
+
+function run(cmd, val, t) {
+  switch (cmd) {
+    case 'pass': onPass(val || 1, t, 'manuale'); return;            // onPass aggiorna da solo
+    case 'arm':
+      S.armed = !!val;
+      log(S.armed ? 'Fotocellula riattivata' : 'Fotocellula disattivata');
+      break;
+    case 'stop': stopSession(); break;
+    case 'undo': undo(); break;
+    case 'mode':
+      if (S.running) return;
+      S.mode = val; S.marks = []; store.set('mode', S.mode);
+      status(MODE_NAME[S.mode]);
+      break;
+    case 'tol': S.tol = +val; store.set('tol', S.tol); break;
+    case 'lapLen': S.lapLen = val; store.set('lapLen', S.lapLen); break;
+    case 'athlete': S.athlete = val; store.set('athlete', val); break;
+    case 'addAthlete':
+      if (val && !S.athletes.includes(val)) S.athletes.push(val);
+      if (val) S.athlete = val;
+      store.set('athletes', S.athletes); store.set('athlete', S.athlete);
+      break;
+    case 'clear': S.history = []; store.set('history', []); break;
+  }
+  renderAll(); broadcast();
+}
+
+// ===================== Bluetooth =====================
+
+$('connectBtn').onclick = async () => {
+  keepAwake();
+  try {
+    const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES.map(s => s.svc) });
+    const g = { device, char: null, gate: S.gates.some(x => x.gate === 1) ? 2 : 1, name: device.name || 'Fotocellula', connected: false };
+    S.gates.push(g);
+    device.addEventListener('gattserverdisconnected', () => onDisconnect(g));
+    await connectGate(g);
+  } catch (e) {
+    if (e.name !== 'NotFoundError') { status('Errore: ' + e.message); log('ERRORE ' + e.message); }
+  }
+};
+
+async function connectGate(g) {
+  status(`Collego ${g.name}…`);
+  const server = await g.device.gatt.connect();
+  let ch = null;
+  for (const s of SERVICES) {
+    try { const svc = await server.getPrimaryService(s.svc); ch = await svc.getCharacteristic(s.chr); break; } catch {}
+  }
+  if (!ch) { status(`${g.name}: servizio dati non trovato`); renderGates(); return; }
+  g.char = ch;
+  let buf = '';
+  ch.addEventListener('characteristicvaluechanged', ev => {
+    const t = nowMs();                                   // istante di arrivo
+    const bytes = new Uint8Array(ev.target.value.buffer);
+    const text = new TextDecoder().decode(bytes);
+    log(`F${g.gate} ${g.name}: ${[...bytes].map(b => b.toString(16).padStart(2, '0')).join(' ')}  "${text.replace(/\r?\n/g, '⏎')}"`);
+    buf += text;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {               // ogni riga (es. "b\r\n") = un passaggio
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line) onPass(g.gate, t, 'fotocellula');
+    }
+    if (buf.length > 64) buf = '';
+  });
+  await ch.startNotifications();
+  g.connected = true;
+  log(`${g.name} collegata come Fotocellula ${g.gate}`);
+  status(`${g.name} collegata`);
+  beep(900, 60);
+  renderGates(); broadcast();
+}
+
+async function onDisconnect(g) {
+  g.connected = false; renderGates(); broadcast();
+  status(`${g.name} scollegata, riconnessione…`);
+  for (let i = 0; i < 5 && !g.connected; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    try { await connectGate(g); } catch (e) { log('Riconnessione fallita: ' + e.message); }
+  }
+}
+
+$('swapBtn').onclick = () => { S.gates.forEach(g => g.gate = g.gate === 1 ? 2 : 1); renderGates(); broadcast(); };
+
+// ===================== Logica di cronometraggio =====================
+const MODE_NAME = { single: '1 fotocellula', double: '2 fotocellule', laps: 'Giri' };
+
+function onPass(gate, t, origin) {
+  flashGate(gate);
+  if (!S.armed && origin !== 'manuale') { log('  ↳ ignorato: fotocellula SPENTA'); return; }
+  const since = t - S.lastAccepted[gate];
+  if (origin !== 'manuale' && since < S.tol * 1000) { log(`  ↳ ignorato: tolleranza (${(since / 1000).toFixed(2)} s)`); return; }
+
+  if (S.mode === 'single') {
+    if (!S.running) start(t, gate); else finish(t, gate);
+  } else if (S.mode === 'double') {
+    if (gate === 1 && !S.running) start(t, gate);
+    else if (gate === 2 && S.running) finish(t, gate);
+    else { log(`  ↳ ignorato: F${gate} non vale in questo momento`); return; }
+  } else {
+    if (!S.running) start(t, gate); else lap(t, gate);
+  }
+  renderAll(); broadcast();
+}
+
+function start(t, gate) {
+  S.running = true; S.startT = t; S.marks = []; S.lastAccepted[gate] = t;
+  beep(1500, 120);
+  status(`${S.mode === 'laps' ? 'Giri in corso' : 'In corsa'} · ${S.athlete}`);
+  log('  ✔ START');
+}
+function lap(t, gate) {
+  S.marks.push(t); S.lastAccepted[gate] = t;
+  const laps = lapTimes();
+  beep(1200, 80);
+  status(`Giro ${laps.length}: ${fmt(laps[laps.length - 1])} · ${S.athlete}`);
+  log(`  ✔ GIRO ${laps.length} = ${fmt(laps[laps.length - 1])}`);
+}
+function finish(t, gate) {
+  S.marks.push(t); S.lastAccepted[gate] = t;
+  const total = t - S.startT;
+  beep(800, 250);
+  saveResult(total, [total]);
+  S.running = false;
+  status(`Tempo: ${fmt(total)} · ${S.athlete}`);
+  log(`  ✔ STOP = ${fmt(total)}`);
+}
+function lapTimes(startT = S.startT, marks = S.marks) {
+  const out = []; let prev = startT;
+  for (const m of marks) { out.push(m - prev); prev = m; }
+  return out;
+}
+
+function stopSession() {
+  if (!S.running) return;
+  if (S.mode === 'laps') {
+    const laps = lapTimes();
+    if (laps.length) {
+      saveResult(S.marks[S.marks.length - 1] - S.startT, laps);
+      status(`Salvato: ${laps.length} giri · ${S.athlete}`);
+    } else status('Annullato (nessun giro completo)');
+  } else status('Misurazione annullata');
+  S.running = false; S.marks = [];
+  log('  ■ termina');
+}
+
+function undo() {
+  if (S.running && S.marks.length) { S.marks.pop(); status('Ultimo giro annullato'); }
+  else if (S.running) { S.running = false; status('Start annullato'); }
+  else if (S.history.length) {
+    const r = S.history.shift(); store.set('history', S.history);
+    status(`Rimosso: ${r.athlete} ${fmt(r.total)}`);
+  }
+  S.lastAccepted = { 1: -1e15, 2: -1e15 };
+  log('  ↶ annulla');
+}
+
+function saveResult(total, laps) {
+  S.history.unshift({ date: new Date().toISOString(), athlete: S.athlete, mode: S.mode,
+    total: Math.round(total), laps: laps.map(Math.round), lapLen: S.lapLen || '' });
+  store.set('history', S.history);
+}
+
+// ===================== Condivisione live (ntfy.sh) =====================
+function snapshot() {
+  const s = {
+    mode: S.mode, tol: S.tol, lapLen: S.lapLen, armed: S.armed, running: S.running,
+    startT: S.startT, marks: S.marks, athletes: S.athletes, athlete: S.athlete,
+    statusText: S.statusText,
+    gates: S.gates.map(g => ({ gate: g.gate, name: g.name, connected: g.connected })),
+    history: S.history.slice(0, 40)
+  };
+  const bytes = o => new TextEncoder().encode(JSON.stringify(o)).length;
+  while (bytes(s) > MAX_MSG && s.history.length) s.history.pop();
+  return s;
+}
+
+function broadcast() {
+  if (share.role !== 'host') return;
+  clearTimeout(share.timer);
+  share.timer = setTimeout(() => send({ type: 'state', s: snapshot() }), 120);
+}
+
+async function send(msg) {
+  if (!share.code) return;
+  msg.from = clientId;
+  try {
+    const r = await fetch(RELAY + TOPIC_PREFIX + share.code, { method: 'POST', body: JSON.stringify(msg) });
+    if (!r.ok) { log('Condivisione: errore ' + r.status); setConn(false, r.status === 429 ? 'troppi messaggi, attendi' : 'errore ' + r.status); }
+  } catch (e) { log('Condivisione: invio fallito'); setConn(false, 'offline'); }
+}
+
+function receive(msg) {
+  if (!msg || msg.from === clientId) return;
+  if (share.role === 'host') {
+    if (msg.type === 'hello') { log('Nuovo dispositivo collegato'); broadcast(); }
+    else if (msg.type === 'cmd') { log(`Comando remoto: ${msg.cmd}`); run(msg.cmd, msg.val, msg.t); }
+  } else if (share.role === 'remote' && msg.type === 'state') {
+    applyState(msg.s);
+  }
+}
+
+function applyState(s) {
+  const prevMarks = S.marks.length, prevHist = S.history.length, wasRunning = S.running;
+  Object.assign(S, {
+    mode: s.mode, tol: s.tol, lapLen: s.lapLen, armed: s.armed, running: s.running,
+    startT: s.startT, marks: s.marks, athletes: s.athletes, athlete: s.athlete,
+    statusText: s.statusText, remoteGates: s.gates, history: s.history
+  });
+  if (S.running && !wasRunning) beep(1500, 120);
+  else if (S.running && S.marks.length > prevMarks) beep(1200, 80);
+  else if (!S.running && S.history.length > prevHist) beep(800, 250);
+  renderAll();
+}
+
+function startShare(role, code) {
+  stopShare(true);
+  share.role = role; share.code = code;
+  store.set('share', { role, code });
+  const es = new EventSource(RELAY + TOPIC_PREFIX + code + '/sse');
+  share.es = es;
+  es.onopen = () => { setConn(true); if (role === 'remote') send({ type: 'hello' }); else broadcast(); };
+  es.onerror = () => setConn(false, 'riconnessione…');
+  es.onmessage = ev => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (d.event !== 'message') return;
+      share.rx++; share.lastRx = Date.now(); renderRx();
+      if (d.attachment) { log('Condivisione: messaggio troppo grande, ignorato'); return; }
+      receive(JSON.parse(d.message));
+    } catch (e) { log('Condivisione: messaggio non leggibile'); }
+  };
+  share.rx = 0; renderRx();
+  renderShare(); renderAll();
+}
+
+function stopShare(silent) {
+  if (share.es) share.es.close();
+  share.es = null; share.role = 'local'; share.code = ''; share.connected = false;
+  if (!silent) { store.set('share', null); renderShare(); renderAll(); }
+}
+
+function renderRx() {
+  $('shareRx').textContent = share.rx
+    ? `messaggi ricevuti: ${share.rx} · ultimo alle ${new Date(share.lastRx).toLocaleTimeString('it-IT')}`
+    : (share.role === 'remote' ? 'in attesa del telefono… (sul telefono deve essere attivo "Trasmetti")' : '');
+}
+function setConn(ok, why) {
+  share.connected = ok;
+  const el = $('shareConn');
+  el.className = 'pill ' + (ok ? 'ok' : 'ko');
+  el.textContent = ok ? 'collegato' : (why || 'non collegato');
+}
+
+function newCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint8Array(6));
+  return [...r].map(x => A[x % A.length]).join('');
+}
+
+// Il codice resta sempre lo stesso: così il link dello schermo non cambia mai.
+// Se scrivi un codice nella casella prima di toccare "Trasmetti", diventa il tuo codice fisso.
+$('hostBtn').onclick = () => {
+  keepAwake();
+  const typed = $('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const code = typed.length >= 4 ? typed : (store.get('hostCode', '') || newCode());
+  store.set('hostCode', code);
+  startShare('host', code);
+};
+$('joinBtn').onclick = () => {
+  const c = $('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length < 4) { $('codeIn').focus(); return; }
+  startShare('remote', c);
+};
+$('codeIn').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
+$('copyLink').onclick = async () => {
+  const url = location.origin + location.pathname + '?schermo=1';
+  try { await navigator.clipboard.writeText(url); $('copyLink').textContent = '✔ Link copiato'; }
+  catch { await ask('Apri questo link sull\'altro dispositivo:\n' + url); }
+  setTimeout(() => $('copyLink').textContent = '🔗 Copia link per lo schermo', 2000);
+};
+
+function renderShare() {
+  const on = share.role !== 'local';
+  $('shareIdle').style.display = on ? 'none' : '';
+  $('shareOn').style.display = on ? '' : 'none';
+  $('codeShow').textContent = share.code;
+  $('shareInfo').textContent = share.role === 'host'
+    ? 'Questo dispositivo comanda e trasmette. Sul PC apri il link dello schermo.'
+    : 'Questo è lo schermo: i tempi arrivano dal telefono con la fotocellula. Anche da qui puoi comandare.';
+  const tag = $('roleTag');
+  tag.className = share.role === 'local' ? '' : share.role;
+  tag.textContent = share.role === 'host' ? '📡 trasmette' : share.role === 'remote' ? '🖥 collegato' : 'locale';
+}
+
+// ===================== Interfaccia =====================
+$('armBtn').onclick = () => act('arm', !S.armed);
+$('manual1').onclick = () => act('pass', 1);
+$('manual2').onclick = () => act('pass', 2);
+$('stopBtn').onclick = () => act('stop');
+$('undoBtn').onclick = () => act('undo');
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => act('mode', b.dataset.mode));
+$('tol').oninput = e => { S.tol = parseFloat(e.target.value); showTol(); if (share.role !== 'remote') run('tol', S.tol); };
+$('tol').onchange = e => { if (share.role === 'remote') act('tol', parseFloat(e.target.value)); };
+$('lapLen').onchange = e => act('lapLen', e.target.value);
+$('athlete').onchange = e => act('athlete', e.target.value);
+$('addAth').onclick = async () => { const n = await ask('Nome atleta', true); if (n) act('addAthlete', n); };
+$('clearBtn').onclick = async () => { if (await ask('Cancellare tutto lo storico?')) act('clear'); };
+
+$('csvBtn').onclick = () => {
+  const rows = [['data', 'ora', 'atleta', 'modalita', 'giro', 'tempo_s', 'totale_s', 'lunghezza_m', 'km_h']];
+  for (const r of [...S.history].reverse()) {
+    const dt = new Date(r.date);
+    let cum = 0;
+    r.laps.forEach((l, i) => {
+      cum += l;
+      const L = parseFloat(r.lapLen);
+      rows.push([dt.toLocaleDateString('it-IT'), dt.toLocaleTimeString('it-IT'), r.athlete, MODE_NAME[r.mode],
+        r.mode === 'laps' ? i + 1 : '', (l / 1000).toFixed(3).replace('.', ','), (cum / 1000).toFixed(3).replace('.', ','),
+        r.lapLen, L > 0 ? (L / (l / 1000) * 3.6).toFixed(2).replace('.', ',') : '']);
+    });
+  }
+  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+  const d = new Date();
+  a.download = `tempi_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`;
+  a.click();
+};
+
+function showTol() { $('tolVal').textContent = S.tol.toFixed(1).replace('.', ',') + ' s'; }
+
+function renderGates() {
+  const remote = share.role === 'remote';
+  $('btRow').style.display = remote ? 'none' : '';
+  $('btWarn').style.display = !navigator.bluetooth && !remote ? 'block' : 'none';
+  const list = remote ? S.remoteGates : S.gates;
+  $('gates').innerHTML = list.length
+    ? list.map(g => `<div class="gate"><span><span class="dot ${g.connected ? 'on' : ''}" id="dot${g.gate}"></span><b>Fotocellula ${g.gate}</b> · ${esc(g.name)}</span><span class="small">${g.connected ? 'collegata' : 'non collegata'}</span></div>`).join('')
+    : `<p class="small">${remote ? 'Nessuna fotocellula collegata al dispositivo che trasmette.' : 'Nessuna fotocellula collegata. Puoi provare con "Passaggio manuale".'}</p>`;
+  $('swapBtn').disabled = S.gates.length < 2;
+}
+function flashGate(n) { const d = $('dot' + n); if (d) { d.classList.add('flash'); setTimeout(() => d.classList.remove('flash'), 250); } }
+
+function renderControls() {
+  $('armBtn').className = S.armed ? 'on' : 'off';
+  $('armBtn').textContent = S.armed ? '🟢 Fotocellula ATTIVA' : '🔴 Fotocellula SPENTA – passaggi ignorati';
+  $('stopBtn').disabled = !S.running;
+  $('stopBtn').textContent = S.mode === 'laps' ? '■ Termina e salva' : '■ Annulla corsa';
+  $('undoBtn').disabled = !(S.running || S.history.length);
+  $('manual2').style.display = S.mode === 'double' ? '' : 'none';
+  $('manual1').textContent = S.mode === 'double' ? 'Start manuale (A)' : (S.running ? (S.mode === 'laps' ? 'Giro manuale' : 'Stop manuale') : 'Start manuale');
+  document.querySelectorAll('#modeSeg button').forEach(b => { b.classList.toggle('on', b.dataset.mode === S.mode); b.disabled = S.running; });
+  $('tol').value = S.tol; showTol();
+  if (document.activeElement !== $('lapLen')) $('lapLen').value = S.lapLen;
+  $('status').textContent = S.statusText;
+}
+
+function renderAthletes() {
+  if (!S.athletes.includes(S.athlete)) S.athletes.push(S.athlete);
+  $('athlete').innerHTML = S.athletes.map(a => `<option ${a === S.athlete ? 'selected' : ''}>${esc(a)}</option>`).join('');
+}
+
+function renderLaps() {
+  const show = S.mode === 'laps' && (S.running || S.marks.length);
+  $('lapsCard').style.display = show ? '' : 'none';
+  if (!show) return;
+  const laps = lapTimes();
+  const best = laps.length ? Math.min(...laps) : null;
+  const hasLen = parseFloat(S.lapLen) > 0;
+  $('stBest').textContent = fmt(best);
+  $('stAvg').textContent = laps.length ? fmt(laps.reduce((a, b) => a + b, 0) / laps.length) : '–';
+  $('stN').textContent = laps.length;
+  $('kmhHead').style.display = hasLen ? '' : 'none';
+  let cum = 0;
+  $('lapsBody').innerHTML = laps.map((l, i) => {
+    cum += l;
+    return `<tr class="${l === best && laps.length > 1 ? 'best' : ''}"><td>${i + 1}</td><td>${fmt(l)}</td><td>${l === best ? '–' : '+' + fmt(l - best)}</td><td>${fmt(cum)}</td><td style="${hasLen ? '' : 'display:none'}">${kmh(l)}</td></tr>`;
+  }).reverse().join('');
+}
+
+function renderHistory() {
+  if (!S.history.length) { $('history').textContent = 'Nessuna misurazione.'; return; }
+  $('history').innerHTML = S.history.slice(0, 60).map(r => {
+    const d = new Date(r.date).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    const extra = r.mode === 'laps'
+      ? ` · ${r.laps.length} giri · migliore <b>${fmt(Math.min(...r.laps))}</b> · media <b>${fmt(r.laps.reduce((a, b) => a + b, 0) / r.laps.length)}</b>`
+      : (parseFloat(r.lapLen) > 0 ? ` · ${kmh(r.total, r.lapLen)} km/h` : '');
+    return `<div class="hist-item">${d} · <b>${esc(r.athlete)}</b> · ${MODE_NAME[r.mode]} · <b>${fmt(r.total)}</b>${extra}</div>`;
+  }).join('');
+}
+
+// ===================== Schermo grande =====================
+const big = { on: false, flashT: null, lastKey: '' };
+function openBig() {
+  big.on = true; $('big').hidden = false;
+  document.documentElement.requestFullscreen?.()?.catch?.(() => {});
+  keepAwake(); renderBig();
+}
+function closeBig() {
+  big.on = false; $('big').hidden = true;
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
+}
+$('bigBtn').onclick = openBig;
+$('bigExit').onclick = closeBig;
+$('big').ondblclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.catch?.(() => {}); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && big.on && !document.fullscreenElement) closeBig(); });
+
+function flashBig(cls) {
+  const el = $('big');
+  el.classList.remove('lap', 'best', 'done'); el.classList.add(cls);
+  clearTimeout(big.flashT); big.flashT = setTimeout(() => el.classList.remove(cls), 1800);
+}
+
+function renderBig() {
+  if (!big.on) return;
+  $('bigAth').textContent = S.athlete;
+  $('bigMode').textContent = MODE_NAME[S.mode];
+  $('bigOff').hidden = S.armed;
+  let label = '', main = '–', best = null, avg = null, list = [];
+  if (S.mode === 'laps' && (S.running || S.marks.length)) {
+    const laps = lapTimes();
+    if (laps.length) {
+      best = Math.min(...laps); avg = laps.reduce((a, b) => a + b, 0) / laps.length;
+      main = fmt(laps[laps.length - 1]);
+      label = `Giro ${laps.length}` + (laps[laps.length - 1] === best && laps.length > 1 ? ' · migliore!' : '');
+      list = laps.map((l, i) => ({ n: i + 1, t: l, b: l === best })).reverse().slice(1, 8);
+    } else { label = 'Partito'; main = '0.00'; }
+    const key = 'L' + laps.length + S.startT;
+    if (key !== big.lastKey) { if (laps.length) flashBig(laps[laps.length - 1] === best && laps.length > 1 ? 'best' : 'lap'); big.lastKey = key; }
+  } else {
+    const done = S.history.filter(r => r.mode !== 'laps' && r.athlete === S.athlete);
+    if (S.running) { label = 'In corsa'; main = '…'; }
+    else if (S.history.length) {
+      const r = S.history[0];
+      label = r.mode === 'laps' ? `${r.athlete} · ${r.laps.length} giri` : 'Ultimo tempo';
+      main = fmt(r.mode === 'laps' ? Math.min(...r.laps) : r.total);
+      if (r.mode === 'laps') label += ' · migliore';
+    } else label = 'Pronto';
+    if (done.length) { best = Math.min(...done.map(r => r.total)); avg = done.reduce((a, r) => a + r.total, 0) / done.length; }
+    list = done.slice(S.running ? 0 : 1, 8).map((r, i) => ({ n: done.length - i - (S.running ? 0 : 1), t: r.total, b: r.total === best }));
+    const key = 'H' + S.history.length + (S.history[0]?.date || '');
+    if (key !== big.lastKey) { if (big.lastKey && S.history.length) flashBig('done'); big.lastKey = key; }
+  }
+  $('bigLabel').textContent = label;
+  $('bigTime').textContent = main;
+  $('bigBest').textContent = fmt(best);
+  $('bigAvg').textContent = fmt(avg);
+  $('bigList').innerHTML = list.map(x => `<li class="${x.b ? 'b' : ''}"><span>${x.n}</span>${fmt(x.t)}</li>`).join('');
+  if (!S.running) $('bigRun').textContent = '–';
+}
+
+function renderAll() {
+  renderBig();
+  renderControls(); renderAthletes(); renderLaps(); renderHistory(); renderGates(); renderShare();
+  if (S.running) tick();
+  else if (S.history.length && !S.marks.length) $('clock').textContent = fmt(S.history[0].total);
+}
+
+let ticking = false;
+function tick() {
+  if (ticking) return;
+  ticking = true;
+  const loop = () => {
+    if (!S.running) { ticking = false; return; }
+    const ref = S.mode === 'laps' && S.marks.length ? S.marks[S.marks.length - 1] : S.startT;
+    $('clock').textContent = fmt(Math.max(0, nowMs() - ref));
+    if (big.on) $('bigRun').textContent = fmt(Math.max(0, nowMs() - ref));
+    requestAnimationFrame(loop);
+  };
+  loop();
+}
+
+// ===================== Avvio =====================
+window.__app = { S, run, onPass };   // per prove/diagnostica
+renderAll();
+// Link normale   -> questo dispositivo comanda e trasmette (telefono con la fotocellula)
+// Link ?schermo=1 -> questo dispositivo è lo schermo grande (PC)
+const params = new URLSearchParams(location.search);
+if (params.has('schermo')) { startShare('remote', FIXED_CODE); openBig(); }
+else startShare('host', FIXED_CODE);
+}
+</script>
+</body>
+</html>
