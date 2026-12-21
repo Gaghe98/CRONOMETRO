@@ -65,7 +65,7 @@
   #bigLabel small { font-size:.45em; color:#fff; vertical-align:middle; margin-left:.4em; }
   #bigLabel { font-size:clamp(32px,13vh,180px); line-height:1; white-space:nowrap; color:#facc15; font-weight:800; text-transform:uppercase; }
   #bigTime { font-size:30vh; font-weight:900; line-height:.95; white-space:nowrap; letter-spacing:-.02em; color:#facc15; }
-  #bigSub { display:grid; grid-template-columns:repeat(3,1fr); gap:2vw; margin-top:1vh; }
+  #bigSub { display:grid; grid-template-columns:repeat(4,1fr); gap:2vw; margin-top:1vh; }
   #bigSub span { display:block; font-size:clamp(12px,2.2vh,28px); color:#94a3b8; text-transform:uppercase; font-weight:700; }
   #bigSub b { font-size:clamp(22px,7vh,96px); font-weight:800; }
   #bigList { list-style:none; margin:0; padding:0; font-size:clamp(18px,4.5vh,56px); font-weight:700; align-self:stretch; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
@@ -218,6 +218,7 @@
         <div><span>In corso</span><b id="bigRun">–</b></div>
         <div><span>Migliore</span><b id="bigBest">–</b></div>
         <div><span>Media</span><b id="bigAvg">–</b></div>
+        <div><span>Velocità</span><b id="bigSpd">–</b></div>
       </div>
     </div>
     <ol id="bigList"></ol>
@@ -794,12 +795,13 @@ function renderBig() {
   $('bigAth').textContent = S.athlete;
   $('bigMode').textContent = MODE_NAME[S.mode];
   $('bigOff').hidden = S.armed;
-  let label = '', main = '–', best = null, avg = null, list = [];
+  let label = '', main = '–', best = null, avg = null, list = [], last = null, len = S.lapLen;
   if (S.mode === 'laps' && (S.running || S.marks.length)) {
     const laps = lapTimes();
     if (laps.length) {
       best = Math.min(...laps); avg = laps.reduce((a, b) => a + b, 0) / laps.length;
-      main = fmt(laps[laps.length - 1]);
+      last = laps[laps.length - 1];
+      main = fmt(last);
       label = `Giro ${laps.length}`;
       big.isBest = laps[laps.length - 1] === best && laps.length > 1;
       list = laps.map((l, i) => ({ n: i + 1, t: l, b: l === best })).reverse().slice(1, 7);
@@ -812,7 +814,8 @@ function renderBig() {
     else if (S.history.length) {
       const r = S.history[0];
       label = r.mode === 'laps' ? `${r.athlete} · ${r.laps.length} giri` : 'Ultimo tempo';
-      main = fmt(r.mode === 'laps' ? Math.min(...r.laps) : r.total);
+      last = r.mode === 'laps' ? Math.min(...r.laps) : r.total; len = r.lapLen;
+      main = fmt(last);
       if (r.mode === 'laps') label += ' · migliore';
     } else label = 'Pronto';
     if (done.length) { best = Math.min(...done.map(r => r.total)); avg = done.reduce((a, r) => a + r.total, 0) / done.length; }
@@ -826,6 +829,8 @@ function renderBig() {
   fitBig();
   $('bigBest').textContent = fmt(best);
   $('bigAvg').textContent = fmt(avg);
+  const v = last != null ? kmh(last, len) : '–';
+  $('bigSpd').innerHTML = v === '–' ? (parseFloat(len) > 0 ? '–' : '<small style="font-size:.35em;color:#64748b">imposta la lunghezza</small>') : v + '<small style="font-size:.45em;color:#94a3b8"> km/h</small>';
   $('bigList').innerHTML = list.map(x => `<li class="${x.b ? 'b' : ''}"><span>${x.n}</span>${fmt(x.t)}</li>`).join('');
   if (!S.running) $('bigRun').textContent = '–';
 }
