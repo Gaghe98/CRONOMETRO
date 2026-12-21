@@ -57,17 +57,18 @@
   #big { position:fixed; inset:0; z-index:50; background:#05070d; color:#fff; display:flex; flex-direction:column; padding:2vh 3vw; font-variant-numeric:tabular-nums; transition:background .25s; }
   #big[hidden] { display:none; }
   #big.lap { background:#065f46; } #big.best { background:#5b21b6; } #big.done { background:#1e3a8a; }
-  #bigTop { padding-right:56px; display:flex; justify-content:space-between; align-items:baseline; gap:2vw; font-size:clamp(22px,5vh,64px); font-weight:800; }
+  #bigTop { padding-right:56px; display:flex; justify-content:space-between; align-items:baseline; gap:2vw; font-size:clamp(20px,4.5vh,56px); font-weight:800; }
   #bigMode { font-size:.5em; color:#94a3b8; font-weight:600; }
   #bigOff { background:#dc2626; text-align:center; font-weight:800; font-size:clamp(18px,4vh,48px); border-radius:12px; padding:.3em; margin-top:1vh; }
   #bigMain { flex:1; display:grid; grid-template-columns:1fr; gap:3vw; align-items:center; min-height:0; }
-  @media (min-aspect-ratio:4/3) { #bigMain { grid-template-columns:3fr 1fr; } }
-  #bigLabel { font-size:clamp(20px,5vh,64px); color:#facc15; font-weight:800; text-transform:uppercase; }
-  #bigTime { font-size:clamp(80px,min(30vh,19vw),420px); font-weight:900; line-height:1; letter-spacing:-.02em; color:#facc15; }
-  #bigSub { display:grid; grid-template-columns:repeat(3,1fr); gap:2vw; margin-top:2vh; }
-  #bigSub span { display:block; font-size:clamp(14px,2.6vh,32px); color:#94a3b8; text-transform:uppercase; font-weight:700; }
-  #bigSub b { font-size:clamp(28px,8vh,110px); font-weight:800; }
-  #bigList { list-style:none; margin:0; padding:0; font-size:clamp(20px,5vh,64px); font-weight:700; align-self:stretch; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
+  @media (min-aspect-ratio:4/3) { #bigMain { grid-template-columns:4fr 1fr; } }
+  #bigLabel small { font-size:.45em; color:#fff; vertical-align:middle; margin-left:.4em; }
+  #bigLabel { font-size:clamp(32px,13vh,180px); line-height:1; white-space:nowrap; color:#facc15; font-weight:800; text-transform:uppercase; }
+  #bigTime { font-size:30vh; font-weight:900; line-height:.95; white-space:nowrap; letter-spacing:-.02em; color:#facc15; }
+  #bigSub { display:grid; grid-template-columns:repeat(3,1fr); gap:2vw; margin-top:1vh; }
+  #bigSub span { display:block; font-size:clamp(12px,2.2vh,28px); color:#94a3b8; text-transform:uppercase; font-weight:700; }
+  #bigSub b { font-size:clamp(22px,7vh,96px); font-weight:800; }
+  #bigList { list-style:none; margin:0; padding:0; font-size:clamp(18px,4.5vh,56px); font-weight:700; align-self:stretch; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
   #bigList li { display:flex; justify-content:space-between; gap:1em; padding:.15em 0; border-bottom:1px solid #1f2937; }
   #bigList li span { color:#64748b; }
   #bigList li.b { color:#c4b5fd; }
@@ -777,6 +778,17 @@ function flashBig(cls) {
   clearTimeout(big.flashT); big.flashT = setTimeout(() => el.classList.remove(cls), 1800);
 }
 
+// Il tempo al giro occupa tutto lo spazio disponibile (larghezza della colonna, ~55% dell'altezza)
+function fitBig() {
+  const el = $('bigTime'); if (!big.on) return;
+  const w = el.parentElement.clientWidth;
+  const n = Math.max(4, el.textContent.length);
+  const size = Math.min(window.innerHeight * 0.55, w / (n * 0.6));
+  el.style.fontSize = Math.max(60, size) + 'px';
+}
+window.addEventListener('resize', fitBig);
+document.addEventListener('fullscreenchange', () => setTimeout(fitBig, 100));
+
 function renderBig() {
   if (!big.on) return;
   $('bigAth').textContent = S.athlete;
@@ -788,8 +800,9 @@ function renderBig() {
     if (laps.length) {
       best = Math.min(...laps); avg = laps.reduce((a, b) => a + b, 0) / laps.length;
       main = fmt(laps[laps.length - 1]);
-      label = `Giro ${laps.length}` + (laps[laps.length - 1] === best && laps.length > 1 ? ' · migliore!' : '');
-      list = laps.map((l, i) => ({ n: i + 1, t: l, b: l === best })).reverse().slice(1, 8);
+      label = `Giro ${laps.length}`;
+      big.isBest = laps[laps.length - 1] === best && laps.length > 1;
+      list = laps.map((l, i) => ({ n: i + 1, t: l, b: l === best })).reverse().slice(1, 7);
     } else { label = 'Partito'; main = '0.00'; }
     const key = 'L' + laps.length + S.startT;
     if (key !== big.lastKey) { if (laps.length) flashBig(laps[laps.length - 1] === best && laps.length > 1 ? 'best' : 'lap'); big.lastKey = key; }
@@ -807,8 +820,10 @@ function renderBig() {
     const key = 'H' + S.history.length + (S.history[0]?.date || '');
     if (key !== big.lastKey) { if (big.lastKey && S.history.length) flashBig('done'); big.lastKey = key; }
   }
-  $('bigLabel').textContent = label;
+  $('bigLabel').innerHTML = esc(label) + (big.isBest && S.mode === 'laps' && S.marks.length ? ' <small>★ migliore</small>' : '');
+  big.isBest = false;
   $('bigTime').textContent = main;
+  fitBig();
   $('bigBest').textContent = fmt(best);
   $('bigAvg').textContent = fmt(avg);
   $('bigList').innerHTML = list.map(x => `<li class="${x.b ? 'b' : ''}"><span>${x.n}</span>${fmt(x.t)}</li>`).join('');
