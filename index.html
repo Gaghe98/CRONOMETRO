@@ -49,6 +49,12 @@
   details summary { cursor:pointer; font-weight:600; }
   .hist-item { border-bottom:1px solid var(--line); padding:8px 0; font-size:14px; }
   .hist-item b { font-variant-numeric:tabular-nums; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { background:#f1f5f9; color:var(--ink); border:2px solid transparent; padding:8px 12px; font-size:15px; font-weight:600; min-height:40px; }
+  .chip.on { background:#dcfce7; border-color:#16a34a; }
+  .blk { display:block; width:100%; text-align:left; background:#f1f5f9; color:var(--ink); margin-top:6px; font-weight:500; }
+  .blk b { font-weight:700; } .blk.on { background:#dbeafe; outline:2px solid var(--acc); }
+  .blk .tg { float:right; font-variant-numeric:tabular-nums; color:var(--acc); font-weight:700; }
   #codeShow { font-size:22px; letter-spacing:3px; font-variant-numeric:tabular-nums; }
   .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#f1f5f9; }
   .pill.ok { background:#dcfce7; color:#166534; } .pill.ko { background:#fee2e2; color:#991b1b; }
@@ -65,9 +71,9 @@
   #bigLabel small { font-size:.45em; color:#fff; vertical-align:middle; margin-left:.4em; }
   #bigLabel { font-size:clamp(32px,13vh,180px); line-height:1; white-space:nowrap; color:#facc15; font-weight:800; text-transform:uppercase; }
   #bigTime { font-size:30vh; font-weight:900; line-height:.95; white-space:nowrap; letter-spacing:-.02em; color:#facc15; }
-  #bigSub { display:grid; grid-template-columns:repeat(4,1fr); gap:2vw; margin-top:1vh; }
+  #bigSub { display:grid; grid-template-columns:repeat(5,1fr); gap:2vw; margin-top:1vh; }
   #bigSub span { display:block; font-size:clamp(12px,2.2vh,28px); color:#94a3b8; text-transform:uppercase; font-weight:700; }
-  #bigSub b { font-size:clamp(22px,7vh,96px); font-weight:800; }
+  #bigSub b { font-size:clamp(22px,7vh,96px); font-weight:800; white-space:nowrap; }
   #bigList { list-style:none; margin:0; padding:0; font-size:clamp(18px,4.5vh,56px); font-weight:700; align-self:stretch; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
   #bigList li { display:flex; justify-content:space-between; gap:1em; padding:.15em 0; border-bottom:1px solid #1f2937; }
   #bigList li span { color:#64748b; }
@@ -82,7 +88,10 @@
 <body>
 <header>
   <h1>⏱ Cronometro fotocellule</h1>
-  <span id="roleTag">locale</span>
+  <span style="display:flex;gap:8px;align-items:center">
+    <button id="simpleBtn" style="min-height:0;padding:6px 10px;font-size:13px;background:#334155"></button>
+    <span id="roleTag">locale</span>
+  </span>
 </header>
 
 <main>
@@ -165,12 +174,49 @@
     </div>
   </section>
 
-  <!-- ATLETA -->
-  <section class="card">
-    <h2>Atleta</h2>
+  <!-- SEDUTA DI OGGI -->
+  <section class="card" id="sessionCard">
+    <h2>Seduta di oggi</h2>
     <div class="row">
+      <select id="groupSel">
+        <option value="">Tutti i gruppi</option>
+        <option value="grandi-ghiaccio">Grandi – ghiaccio</option>
+        <option value="grandi-rotelle">Grandi – rotelle</option>
+        <option value="piccoli">Piccoli</option>
+      </select>
+      <button id="planBtn" class="sec" style="flex:0 0 auto">⟳ Carica programma</button>
+    </div>
+    <div id="blocks" style="margin-top:8px"></div>
+    <p class="small" id="planInfo" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:8px">
+      <span class="small" id="queueInfo"></span>
+      <button id="sendBtn" class="sec" style="flex:0 0 auto">⬆ Invia ora</button>
+    </div>
+    <details style="margin-top:8px">
+      <summary class="small">Collegamento al foglio Google</summary>
+      <input type="text" id="sheetUrl" placeholder="Indirizzo dell'app web (https://script.google.com/...)" style="margin-top:8px">
+      <p class="small">Si imposta una volta sola sul dispositivo collegato alla fotocellula.</p>
+    </details>
+  </section>
+
+  <!-- ATLETA -->
+  <section class="card" id="athCard">
+    <h2>Atleti</h2>
+    <div class="seg" style="grid-template-columns:1fr 1fr" id="regSeg">
+      <button data-reg="single">Singolo</button>
+      <button data-reg="group">Gruppo (presenti)</button>
+    </div>
+    <div id="singleBox" class="row" style="margin-top:10px">
       <select id="athlete"></select>
       <button id="addAth" class="sec" style="flex:0 0 auto">+ Nuovo</button>
+    </div>
+    <div id="groupBox" style="margin-top:10px">
+      <div id="presence" class="chips"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="allIn" class="sec">Tutti presenti</button>
+        <button id="noneIn" class="sec">Nessuno</button>
+        <button id="addAth2" class="sec" style="flex:0 0 auto">+ Nuovo</button>
+      </div>
     </div>
   </section>
 
@@ -219,6 +265,7 @@
         <div><span>Migliore</span><b id="bigBest">–</b></div>
         <div><span>Media</span><b id="bigAvg">–</b></div>
         <div><span>Velocità</span><b id="bigSpd">–</b></div>
+        <div><span>Obiettivo</span><b id="bigTgt">–</b></div>
       </div>
     </div>
     <ol id="bigList"></ol>
@@ -273,6 +320,16 @@ const S = {
   athletes: store.get('athletes', ['Atleta 1']),
   athlete: store.get('athlete', 'Atleta 1'),
   statusText: 'Pronto',
+  simple: store.get('simple', false),          // cronometro semplice: niente programma, atleti né invio al foglio
+  regMode: store.get('regMode', 'single'),     // single = un atleta alla volta, group = presenti
+  group: store.get('group', ''),
+  roster: store.get('roster', []),              // [{nome, gruppo}] dal foglio Google
+  present: store.get('present', []),
+  plan: store.get('plan', { data: '', blocchi: [] }),
+  blockId: store.get('blockId', ''),
+  queue: store.get('queue', []),                // risultati non ancora inviati al foglio
+  queueN: 0,
+  sheetUrl: store.get('sheetUrl', ''),
   gates: [],          // solo sul dispositivo con il Bluetooth
   remoteGates: []     // elenco fotocellule ricevuto dal dispositivo che trasmette
 };
@@ -362,6 +419,18 @@ function run(cmd, val, t) {
       store.set('athletes', S.athletes); store.set('athlete', S.athlete);
       break;
     case 'clear': S.history = []; store.set('history', []); break;
+    case 'set':                                    // impostazioni della seduta (anche dal PC)
+      if (['simple', 'regMode', 'group', 'blockId', 'present'].includes(val.k)) { S[val.k] = val.v; store.set(val.k, val.v); }
+      if (val.k === 'blockId') applyBlock();
+      break;
+    case 'togglePresent': {
+      const i = S.present.indexOf(val);
+      if (i >= 0) S.present.splice(i, 1); else S.present.push(val);
+      store.set('present', S.present);
+      break;
+    }
+    case 'loadPlan': loadPlan(); return;
+    case 'sendNow': flushQueue(); return;
   }
   renderAll(); broadcast();
 }
@@ -448,14 +517,14 @@ function onPass(gate, t, origin) {
 function start(t, gate) {
   S.running = true; S.startT = t; S.marks = []; S.lastAccepted[gate] = t;
   beep(1500, 120);
-  status(`${S.mode === 'laps' ? 'Giri in corso' : 'In corsa'} · ${S.athlete}`);
+  status(`${S.mode === 'laps' ? 'Giri in corso' : 'In corsa'} · ${whoLabel()}`);
   log('  ✔ START');
 }
 function lap(t, gate) {
   S.marks.push(t); S.lastAccepted[gate] = t;
   const laps = lapTimes();
   beep(1200, 80);
-  status(`Giro ${laps.length}: ${fmt(laps[laps.length - 1])} · ${S.athlete}`);
+  status(`Giro ${laps.length}: ${fmt(laps[laps.length - 1])} · ${whoLabel()}`);
   log(`  ✔ GIRO ${laps.length} = ${fmt(laps[laps.length - 1])}`);
 }
 function finish(t, gate) {
@@ -464,7 +533,7 @@ function finish(t, gate) {
   beep(800, 250);
   saveResult(total, [total]);
   S.running = false;
-  status(`Tempo: ${fmt(total)} · ${S.athlete}`);
+  status(`Tempo: ${fmt(total)} · ${whoLabel()}`);
   log(`  ✔ STOP = ${fmt(total)}`);
 }
 function lapTimes(startT = S.startT, marks = S.marks) {
@@ -479,7 +548,7 @@ function stopSession() {
     const laps = lapTimes();
     if (laps.length) {
       saveResult(S.marks[S.marks.length - 1] - S.startT, laps);
-      status(`Salvato: ${laps.length} giri · ${S.athlete}`);
+      status(`Salvato: ${laps.length} giri · ${whoLabel()}`);
     } else status('Annullato (nessun giro completo)');
   } else status('Misurazione annullata');
   S.running = false; S.marks = [];
@@ -498,10 +567,75 @@ function undo() {
 }
 
 function saveResult(total, laps) {
-  S.history.unshift({ date: new Date().toISOString(), athlete: S.athlete, mode: S.mode,
-    total: Math.round(total), laps: laps.map(Math.round), lapLen: S.lapLen || '' });
+  const blk = currentBlock();
+  const who = S.simple ? ['Cronometro'] : S.regMode === 'group' ? [...S.present] : [S.athlete];
+  const today = localDay();
+  const rep = 1 + S.history.filter(r => r.day === today && (r.block?.id || '') === (blk?.id || '') && (r.athletes || [r.athlete]).join() === who.join()).length;
+  const r = {
+    id: clientId + '-' + Date.now(), date: new Date().toISOString(), day: today,
+    athlete: S.simple ? 'Cronometro' : S.regMode === 'group' ? `Gruppo (${who.length})` : S.athlete, athletes: who, regMode: S.regMode, group: S.group,
+    mode: S.mode, total: Math.round(total), laps: laps.map(Math.round), lapLen: S.lapLen || '',
+    block: blk ? { id: blk.id, descrizione: blk.descrizione, obiettivo: blk.obiettivo || '' } : null, rep
+  };
+  S.history.unshift(r);
   store.set('history', S.history);
+  if (share.role !== 'remote' && !S.simple) { S.queue.push(r); store.set('queue', S.queue); setTimeout(flushQueue, 300); }
 }
+
+// ===================== Programma e foglio Google =====================
+function localDay(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function whoLabel() { return S.simple ? 'cronometro' : S.regMode === 'group' ? `gruppo (${S.present.length})` : S.athlete; }
+function currentBlock() { return S.simple ? null : (S.plan.blocchi.find(b => b.id === S.blockId) || null); }
+function blocksForGroup() { return S.plan.blocchi.filter(b => !S.group || !b.gruppo || b.gruppo === S.group || b.gruppo === 'tutti'); }
+function targetOf(blk) { const t = parseFloat(String(blk?.obiettivo || '').replace(',', '.')); return t > 0 ? t * 1000 : null; }
+
+function applyBlock() {
+  const b = currentBlock();
+  if (b && b.modalita && MODE_NAME[b.modalita] && !S.running) { S.mode = b.modalita; store.set('mode', S.mode); }
+  if (b) status(`Blocco: ${b.descrizione}`);
+}
+
+async function loadPlan() {
+  if (!S.sheetUrl) { status('Imposta prima il collegamento al foglio Google'); renderAll(); broadcast(); return; }
+  status('Carico il programma…'); renderAll();
+  try {
+    const r = await fetch(S.sheetUrl + (S.sheetUrl.includes('?') ? '&' : '?') + 'azione=piano&data=' + localDay());
+    const d = await r.json();
+    S.plan = { data: localDay(), blocchi: (d.piano || []).map((b, i) => ({ ...b, id: String(b.id || b.blocco_id || i + 1) })) };
+    store.set('plan', S.plan);
+    if (Array.isArray(d.atleti) && d.atleti.length) {
+      S.roster = d.atleti.filter(a => a.nome && String(a.attivo).toLowerCase() !== 'no').map(a => ({ nome: String(a.nome), gruppo: String(a.gruppo || '') }));
+      store.set('roster', S.roster);
+      for (const a of S.roster) if (!S.athletes.includes(a.nome)) S.athletes.push(a.nome);
+      store.set('athletes', S.athletes);
+    }
+    if (!S.plan.blocchi.some(b => b.id === S.blockId)) S.blockId = '';
+    status(`Programma caricato: ${S.plan.blocchi.length} blocchi`);
+    log(`Programma ${localDay()}: ${S.plan.blocchi.length} blocchi, ${S.roster.length} atleti`);
+  } catch (e) { status('Programma non caricato: ' + e.message); log('Programma: ' + e.message); }
+  renderAll(); broadcast();
+}
+
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !S.sheetUrl || !S.queue.length || share.role === 'remote') { renderAll(); return; }
+  flushing = true;
+  const batch = S.queue.slice(0, 20);
+  try {
+    const r = await fetch(S.sheetUrl, { method: 'POST', body: JSON.stringify({ azione: 'tempi', risultati: batch }) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.errore || 'risposta non valida');
+    const sent = new Set(batch.map(x => x.id));
+    S.queue = S.queue.filter(x => !sent.has(x.id)); store.set('queue', S.queue);
+    log(`Inviati al foglio: ${batch.length} risultati`);
+  } catch (e) { log('Invio al foglio non riuscito: ' + e.message + ' (riprovo)'); }
+  flushing = false;
+  renderAll(); broadcast();
+  if (S.queue.length) setTimeout(flushQueue, 30000);
+}
+setInterval(() => { if (S.queue.length) flushQueue(); }, 60000);
 
 // ===================== Condivisione live (MQTT) =====================
 function snapshot() {
@@ -510,7 +644,8 @@ function snapshot() {
     startT: S.startT, marks: S.marks, athletes: S.athletes, athlete: S.athlete,
     statusText: S.statusText,
     gates: S.gates.map(g => ({ gate: g.gate, name: g.name, connected: g.connected })),
-    history: S.history.slice(0, 40)
+    history: S.history.slice(0, 40),
+    simple: S.simple, regMode: S.regMode, group: S.group, roster: S.roster, present: S.present, plan: S.plan, blockId: S.blockId, queueN: S.queue.length
   };
   const bytes = o => new TextEncoder().encode(JSON.stringify(o)).length;
   while (bytes(s) > MAX_MSG && s.history.length) s.history.pop();
@@ -555,7 +690,9 @@ function applyState(s) {
   Object.assign(S, {
     mode: s.mode, tol: s.tol, lapLen: s.lapLen, armed: s.armed, running: s.running,
     startT: s.startT, marks: s.marks, athletes: s.athletes, athlete: s.athlete,
-    statusText: s.statusText, remoteGates: s.gates, history: s.history
+    statusText: s.statusText, remoteGates: s.gates, history: s.history,
+    simple: !!s.simple, regMode: s.regMode || 'single', group: s.group || '', roster: s.roster || [], present: s.present || [],
+    plan: s.plan || { data: '', blocchi: [] }, blockId: s.blockId || '', queueN: s.queueN || 0
   });
   if (S.running && !wasRunning) beep(1500, 120);
   else if (S.running && S.marks.length > prevMarks) beep(1200, 80);
@@ -672,6 +809,44 @@ $('tol').onchange = e => { if (share.role === 'remote') act('tol', parseFloat(e.
 $('lapLen').onchange = e => act('lapLen', e.target.value);
 $('athlete').onchange = e => act('athlete', e.target.value);
 $('addAth').onclick = async () => { const n = await ask('Nome atleta', true); if (n) act('addAthlete', n); };
+$('addAth2').onclick = async () => { const n = await ask('Nome atleta', true); if (n) { act('addAthlete', n); if (!S.present.includes(n)) act('togglePresent', n); } };
+document.querySelectorAll('#regSeg button').forEach(b => b.onclick = () => act('set', { k: 'regMode', v: b.dataset.reg }));
+$('groupSel').onchange = e => act('set', { k: 'group', v: e.target.value });
+$('planBtn').onclick = () => act('loadPlan');
+$('sendBtn').onclick = () => act('sendNow');
+$('allIn').onclick = () => act('set', { k: 'present', v: groupAthletes() });
+$('noneIn').onclick = () => act('set', { k: 'present', v: [] });
+$('sheetUrl').value = S.sheetUrl;
+$('sheetUrl').onchange = e => { S.sheetUrl = e.target.value.trim(); store.set('sheetUrl', S.sheetUrl); if (S.sheetUrl) loadPlan(); };
+$('presence').onclick = e => { const n = e.target.closest('[data-n]')?.dataset.n; if (n) act('togglePresent', n); };
+$('blocks').onclick = e => { const b = e.target.closest('[data-b]'); if (b && !S.running) act('set', { k: 'blockId', v: b.dataset.b === S.blockId ? '' : b.dataset.b }); };
+
+function groupAthletes() {
+  const inGroup = S.roster.filter(a => !S.group || a.gruppo === S.group).map(a => a.nome);
+  return inGroup.length ? inGroup : [...S.athletes];
+}
+
+$('simpleBtn').onclick = () => act('set', { k: 'simple', v: !S.simple });
+function renderSession() {
+  $('simpleBtn').textContent = S.simple ? '⏱ Semplice' : '📋 Con programma';
+  $('sessionCard').style.display = S.simple ? 'none' : '';
+  $('athCard').style.display = S.simple ? 'none' : '';
+  $('groupSel').value = S.group;
+  document.querySelectorAll('#regSeg button').forEach(b => b.classList.toggle('on', b.dataset.reg === S.regMode));
+  $('singleBox').style.display = S.regMode === 'single' ? '' : 'none';
+  $('groupBox').style.display = S.regMode === 'group' ? '' : 'none';
+  const names = [...new Set([...groupAthletes(), ...S.present])];
+  $('presence').innerHTML = names.map(n => `<button class="chip ${S.present.includes(n) ? 'on' : ''}" data-n="${esc(n)}">${S.present.includes(n) ? '✓ ' : ''}${esc(n)}</button>`).join('');
+  const bl = blocksForGroup();
+  $('blocks').innerHTML = bl.length
+    ? bl.map(b => `<button class="blk ${b.id === S.blockId ? 'on' : ''}" data-b="${esc(b.id)}" ${S.running ? 'disabled' : ''}>${targetOf(b) ? `<span class="tg">${fmt(targetOf(b))}/giro</span>` : ''}<b>${esc(b.descrizione || 'Blocco ' + b.id)}</b>${b.note ? `<br><span class="small">${esc(b.note)}</span>` : ''}</button>`).join('')
+    : '<p class="small" style="margin:0">Nessun blocco caricato: i tempi si registrano come lavoro libero.</p>';
+  const pl = S.plan.data ? `Programma del ${S.plan.data.split('-').reverse().join('/')}` + (S.plan.data !== localDay() ? ' (non è quello di oggi: ricarica)' : '') : 'Programma non caricato';
+  $('planInfo').textContent = pl;
+  const n = share.role === 'remote' ? S.queueN : S.queue.length;
+  $('queueInfo').textContent = n ? `Tempi da inviare al foglio: ${n}` : (S.sheetUrl || share.role === 'remote' ? 'Tutti i tempi sono stati inviati' : 'Foglio Google non collegato');
+  $('sendBtn').disabled = !n;
+}
 $('clearBtn').onclick = async () => { if (await ask('Cancellare tutto lo storico?')) act('clear'); };
 
 $('csvBtn').onclick = () => {
@@ -753,7 +928,8 @@ function renderHistory() {
     const extra = r.mode === 'laps'
       ? ` · ${r.laps.length} giri · migliore <b>${fmt(Math.min(...r.laps))}</b> · media <b>${fmt(r.laps.reduce((a, b) => a + b, 0) / r.laps.length)}</b>`
       : (parseFloat(r.lapLen) > 0 ? ` · ${kmh(r.total, r.lapLen)} km/h` : '');
-    return `<div class="hist-item">${d} · <b>${esc(r.athlete)}</b> · ${MODE_NAME[r.mode]} · <b>${fmt(r.total)}</b>${extra}</div>`;
+    const bl = r.block ? ` · ${esc(r.block.descrizione)} #${r.rep}` : '';
+    return `<div class="hist-item">${d} · <b>${esc(r.athlete)}</b>${bl} · ${MODE_NAME[r.mode]} · <b>${fmt(r.total)}</b>${extra}</div>`;
   }).join('');
 }
 
@@ -792,8 +968,9 @@ document.addEventListener('fullscreenchange', () => setTimeout(fitBig, 100));
 
 function renderBig() {
   if (!big.on) return;
-  $('bigAth').textContent = S.athlete;
-  $('bigMode').textContent = MODE_NAME[S.mode];
+  $('bigAth').textContent = S.simple ? '' : S.regMode === 'group' ? `Gruppo · ${S.present.length} presenti` : S.athlete;
+  const blk = currentBlock(), tgt = targetOf(blk);
+  $('bigMode').textContent = blk ? blk.descrizione : MODE_NAME[S.mode];
   $('bigOff').hidden = S.armed;
   let label = '', main = '–', best = null, avg = null, list = [], last = null, len = S.lapLen;
   if (S.mode === 'laps' && (S.running || S.marks.length)) {
@@ -827,6 +1004,9 @@ function renderBig() {
   big.isBest = false;
   $('bigTime').textContent = main;
   fitBig();
+  // confronto con il tempo obiettivo del blocco: verde in linea, rosso oltre il 2% più lento
+  $('bigTime').style.color = (tgt && last != null) ? (last <= tgt ? '#4ade80' : last <= tgt * 1.02 ? '#facc15' : '#f87171') : '#facc15';
+  $('bigTgt').textContent = tgt ? fmt(tgt) : '–';
   $('bigBest').textContent = fmt(best);
   $('bigAvg').textContent = fmt(avg);
   const v = last != null ? kmh(last, len) : '–';
@@ -836,10 +1016,10 @@ function renderBig() {
 }
 
 function renderAll() {
-  renderBig();
+  renderBig(); renderSession();
   renderControls(); renderAthletes(); renderLaps(); renderHistory(); renderGates(); renderShare();
   if (S.running) tick();
-  else if (S.history.length && !S.marks.length) $('clock').textContent = fmt(S.history[0].total);
+  else if (S.history.length && (S.mode !== 'laps' || !S.marks.length)) $('clock').textContent = fmt(S.history[0].total);
 }
 
 let ticking = false;
